@@ -1,0 +1,12 @@
+[Unit]
+Description=Check Aircraft Display application and network availability every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=10s
+Persistent=true
+Unit=aircraft-display-availability-monitor.service
+
+[Install]
+WantedBy=timers.target

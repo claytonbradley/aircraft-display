@@ -1,0 +1,25 @@
+[Unit]
+Description=Aircraft Display local ADS-B display
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aircraft-display
+Group=aircraft-display
+WorkingDirectory=/opt/aircraft-display
+Environment=PYTHONUNBUFFERED=1
+Environment=AIRCRAFT_DISPLAY_LOGO_CACHE=/var/cache/aircraft-display/logos
+Environment=AIRCRAFT_DISPLAY_FAA_INDEX=/var/cache/aircraft-display/faa-aircraft.json
+CacheDirectory=aircraft-display
+CacheDirectoryMode=0755
+ExecStart=/usr/bin/python3 /opt/aircraft-display/app.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

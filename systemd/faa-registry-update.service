@@ -1,0 +1,19 @@
+[Unit]
+Description=Update the Local Air Traffic FAA aircraft index
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=aircraft-display
+Group=aircraft-display
+WorkingDirectory=/opt/aircraft-display
+Environment=PYTHONUNBUFFERED=1
+CacheDirectory=aircraft-display
+CacheDirectoryMode=0755
+ExecStart=/usr/bin/python3 /opt/aircraft-display/update_faa_registry.py --output /var/cache/aircraft-display/faa-aircraft.json
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+

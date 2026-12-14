@@ -1,0 +1,14 @@
+[Unit]
+Description=Check Aircraft Display processes for sustained memory growth
+After=aircraft-display.service lightdm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/aircraft-display-resource-monitor
+CacheDirectory=aircraft-display-monitor
+CacheDirectoryMode=0755
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+

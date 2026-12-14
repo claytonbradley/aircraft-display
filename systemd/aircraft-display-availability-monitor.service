@@ -1,0 +1,13 @@
+[Unit]
+Description=Recover Aircraft Display application and network availability
+After=aircraft-display.service network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/aircraft-display-availability-monitor
+CacheDirectory=aircraft-display-monitor
+CacheDirectoryMode=0755
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
