@@ -60,12 +60,12 @@ Systemd feeds the Pi hardware watchdog every 30 seconds. A true operating-system
 Availability recovery is separate from memory monitoring:
 
 - Two consecutive local HTTP failures restart `aircraft-display.service`.
-- Two consecutive Chromium render failures restart `lightdm.service`, which relaunches the kiosk session. The monitor checks that the expected app DOM is present and that a Chromium screenshot is not a uniform blank frame.
+- Two consecutive Chromium page-health failures restart `lightdm.service`, which relaunches the kiosk session. The monitor checks that the expected page elements are visible and the page has its expected dark background. It does not capture screenshots.
 - Three consecutive gateway failures restart the active network manager.
 - Six continued gateway failures reboot the Pi.
 - State is stored in `/var/cache/aircraft-display-monitor/availability-monitor.json`.
 
-Chromium's DevTools endpoint is bound to localhost on port 9222 for this check; it is not exposed on the LAN. A recovered display can take about two minutes after a sustained failure because the monitor runs once per minute and requires two failed checks.
+Chromium's DevTools endpoint is bound to localhost on port 9222 for this check; it is not exposed on the LAN. A recovered display can take about two minutes after a sustained failure because the monitor runs once per minute and requires two failed checks. This check confirms the page state but cannot verify the physical monitor or video output.
 
 Inspect it with:
 
