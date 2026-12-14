@@ -14,6 +14,8 @@ import urllib.request
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+import render_watchdog
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -23,6 +25,8 @@ class Settings:
     local_failure_limit: int
     network_restart_limit: int
     network_reboot_limit: int
+    display_failure_limit: int
+    devtools_url: str
     gateway_port: int
     route_file: Path
     dry_run: bool
@@ -51,6 +55,12 @@ class Settings:
             network_reboot_limit=int(
                 os.environ.get("AIRCRAFT_DISPLAY_AVAILABILITY_NETWORK_REBOOT_LIMIT", "6")
             ),
+            display_failure_limit=int(
+                os.environ.get("AIRCRAFT_DISPLAY_RENDER_FAILURE_LIMIT", "2")
+            ),
+            devtools_url=os.environ.get(
+                "AIRCRAFT_DISPLAY_DEVTOOLS_URL", "http://127.0.0.1:9222/json"
+            ),
             gateway_port=int(
                 os.environ.get("AIRCRAFT_DISPLAY_AVAILABILITY_GATEWAY_PORT", "53")
             ),
@@ -68,6 +78,7 @@ class Settings:
 class HealthState:
     local_failures: int = 0
     network_failures: int = 0
+    display_failures: int = 0
 
 
 def validate_settings(settings: Settings) -> None:
@@ -79,6 +90,8 @@ def validate_settings(settings: Settings) -> None:
         raise ValueError("network restart limit must be at least one")
     if settings.network_reboot_limit <= settings.network_restart_limit:
         raise ValueError("network reboot limit must exceed restart limit")
+    if settings.display_failure_limit < 1:
+        raise ValueError("display failure limit must be at least one")
     if not 1 <= settings.gateway_port <= 65535:
         raise ValueError("gateway port must be between 1 and 65535")
 
@@ -89,6 +102,7 @@ def load_state(state_file: Path) -> HealthState:
         return HealthState(
             local_failures=max(0, int(payload.get("local_failures", 0))),
             network_failures=max(0, int(payload.get("network_failures", 0))),
+            display_failures=max(0, int(payload.get("display_failures", 0))),
         )
     except (FileNotFoundError, OSError, ValueError, TypeError, json.JSONDecodeError):
         return HealthState()
@@ -161,6 +175,7 @@ def decide_actions(
     settings: Settings,
     local_healthy: bool,
     network_healthy: bool,
+    display_healthy: bool = True,
 ) -> tuple[HealthState, list[tuple[str, str | None]]]:
     actions: list[tuple[str, str | None]] = []
 
@@ -180,6 +195,14 @@ def decide_actions(
             actions.append(("restart-network", None))
         elif state.network_failures >= settings.network_reboot_limit:
             actions.append(("reboot", None))
+
+    if display_healthy:
+        state.display_failures = 0
+    else:
+        state.display_failures += 1
+        if state.display_failures >= settings.display_failure_limit:
+            actions.append(("restart", "lightdm.service"))
+            state.display_failures = 0
 
     return state, actions
 
@@ -227,8 +250,13 @@ def main() -> int:
     network_healthy = probe_gateway(
         settings.route_file, settings.gateway_port, settings.timeout_seconds
     )
+    try:
+        display_healthy = render_watchdog.probe_rendered_page(settings.devtools_url)
+    except (OSError, ValueError, KeyError, TypeError, TimeoutError) as error:
+        display_healthy = False
+        print(f"status=display-unhealthy reason={error}")
     state, actions = decide_actions(
-        state, settings, local_healthy, network_healthy
+        state, settings, local_healthy, network_healthy, display_healthy
     )
     save_state(settings.state_file, state)
 
@@ -237,7 +265,9 @@ def main() -> int:
         f"local_healthy={str(local_healthy).lower()} "
         f"network_healthy={str(network_healthy).lower()} "
         f"local_failures={state.local_failures} "
-        f"network_failures={state.network_failures}"
+        f"network_failures={state.network_failures} "
+        f"display_healthy={str(display_healthy).lower()} "
+        f"display_failures={state.display_failures}"
     )
     for action in actions:
         perform_action(action, settings.dry_run)

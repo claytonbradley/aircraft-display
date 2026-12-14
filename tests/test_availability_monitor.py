@@ -15,6 +15,8 @@ class AvailabilityMonitorTests(unittest.TestCase):
             local_failure_limit=2,
             network_restart_limit=3,
             network_reboot_limit=6,
+            display_failure_limit=2,
+            devtools_url="http://127.0.0.1:9222/json",
             gateway_port=53,
             route_file=Path("/proc/net/route"),
             dry_run=True,
@@ -67,6 +69,22 @@ class AvailabilityMonitorTests(unittest.TestCase):
 
             self.assertEqual(6, state.network_failures)
             self.assertEqual([("reboot", None)], actions)
+
+    def test_two_render_failures_restart_lightdm(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            settings = self.settings(Path(temporary_directory) / "state.json")
+            state = availability_monitor.HealthState(display_failures=1)
+
+            state, actions = availability_monitor.decide_actions(
+                state,
+                settings,
+                local_healthy=True,
+                network_healthy=True,
+                display_healthy=False,
+            )
+
+            self.assertEqual(0, state.display_failures)
+            self.assertEqual([("restart", "lightdm.service")], actions)
 
     def test_default_gateway_is_read_from_linux_route_table(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -136,6 +154,11 @@ class AvailabilityMonitorTests(unittest.TestCase):
         )
         self.assertIn("systemctl daemon-reexec", deploy)
         self.assertIn("RuntimeWatchdogUSec", deploy)
+        self.assertIn("render_watchdog.py", deploy)
+        kiosk_startup = (project_root / "systemd" / "openbox-autostart").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("--remote-debugging-port=9222", kiosk_startup)
 
 
 if __name__ == "__main__":

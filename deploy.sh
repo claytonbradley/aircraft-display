@@ -72,7 +72,7 @@ done
 [[ "$UPGRADE_SYSTEM" == false || "$SKIP_PACKAGES" == false ]] || \
     die "--upgrade-system cannot be combined with --skip-packages"
 
-for required in app.py update_faa_registry.py resource-monitor.sh availability_monitor.py hide-cursor.py config.json static systemd/aircraft-display.service systemd/aircraft-display-hide-cursor@.service systemd/aircraft-display-resource-monitor.service systemd/aircraft-display-resource-monitor.timer systemd/aircraft-display-availability-monitor.service systemd/aircraft-display-availability-monitor.timer systemd/aircraft-display-watchdog.conf systemd/aircraft-display-journald.conf systemd/faa-registry-update.service systemd/faa-registry-update.timer systemd/openbox-autostart tests; do
+for required in app.py update_faa_registry.py resource-monitor.sh availability_monitor.py render_watchdog.py hide-cursor.py config.json static systemd/aircraft-display.service systemd/aircraft-display-hide-cursor@.service systemd/aircraft-display-resource-monitor.service systemd/aircraft-display-resource-monitor.timer systemd/aircraft-display-availability-monitor.service systemd/aircraft-display-availability-monitor.timer systemd/aircraft-display-watchdog.conf systemd/aircraft-display-journald.conf systemd/faa-registry-update.service systemd/faa-registry-update.timer systemd/openbox-autostart tests; do
     [[ -e "$SCRIPT_DIR/$required" ]] || die "missing project file: $required"
 done
 cd "$SCRIPT_DIR"
@@ -138,6 +138,7 @@ install -o root -g root -m 0644 "$SCRIPT_DIR/app.py" "$INSTALL_DIR/app.py"
 install -o root -g root -m 0755 "$SCRIPT_DIR/update_faa_registry.py" "$INSTALL_DIR/update_faa_registry.py"
 install -o root -g root -m 0755 "$SCRIPT_DIR/resource-monitor.sh" /usr/local/sbin/aircraft-display-resource-monitor
 install -o root -g root -m 0755 "$SCRIPT_DIR/availability_monitor.py" /usr/local/sbin/aircraft-display-availability-monitor
+install -o root -g root -m 0644 "$SCRIPT_DIR/render_watchdog.py" /usr/local/sbin/render_watchdog.py
 install -o root -g root -m 0755 "$SCRIPT_DIR/hide-cursor.py" /usr/local/sbin/aircraft-display-hide-cursor
 install -o root -g root -m 0644 "$SCRIPT_DIR/config.json" "$INSTALL_DIR/config.json"
 cp -a "$SCRIPT_DIR/static" "$INSTALL_DIR/"
