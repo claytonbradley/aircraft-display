@@ -104,6 +104,64 @@ class ConfigTests(unittest.TestCase):
                     app.validate_config(config)
 
 
+class AdsbFiRateLimitTests(unittest.TestCase):
+    def setUp(self):
+        self.original_state = (
+            app.ADSB_FI_LAST_REQUEST,
+            app.ADSB_FI_BACKOFF_UNTIL,
+            app.ADSB_FI_BACKOFF_SECONDS,
+        )
+        app.ADSB_FI_LAST_REQUEST = 0.0
+        app.ADSB_FI_BACKOFF_UNTIL = 0.0
+        app.ADSB_FI_BACKOFF_SECONDS = 60.0
+
+    def tearDown(self):
+        (
+            app.ADSB_FI_LAST_REQUEST,
+            app.ADSB_FI_BACKOFF_UNTIL,
+            app.ADSB_FI_BACKOFF_SECONDS,
+        ) = self.original_state
+
+    def test_rate_limit_honors_retry_after_seconds(self):
+        error = HTTPError("https://opendata.adsb.fi/", 429, "Too Many Requests", {"Retry-After": "12"}, None)
+        with patch.object(app, "fetch_json", side_effect=error), patch.object(
+            app.time, "monotonic", return_value=100.0
+        ), patch.object(app.time, "sleep"):
+            with self.assertRaises(HTTPError):
+                app.fetch_adsb_fi_json("https://opendata.adsb.fi/api/v2/hex/ABC123")
+
+        self.assertEqual(112.0, app.ADSB_FI_BACKOFF_UNTIL)
+        self.assertEqual(60.0, app.ADSB_FI_BACKOFF_SECONDS)
+
+    def test_rate_limit_without_retry_after_uses_exponential_backoff(self):
+        error = HTTPError("https://opendata.adsb.fi/", 429, "Too Many Requests", None, None)
+        with patch.object(app, "fetch_json", side_effect=error), patch.object(
+            app.time, "monotonic", return_value=100.0
+        ):
+            with self.assertRaises(HTTPError):
+                app.fetch_adsb_fi_json("https://opendata.adsb.fi/api/v2/hex/ABC123")
+
+        self.assertEqual(160.0, app.ADSB_FI_BACKOFF_UNTIL)
+        self.assertEqual(120.0, app.ADSB_FI_BACKOFF_SECONDS)
+
+    def test_next_request_waits_for_shared_backoff_then_resets_on_success(self):
+        app.ADSB_FI_LAST_REQUEST = 100.0
+        app.ADSB_FI_BACKOFF_UNTIL = 130.0
+        app.ADSB_FI_BACKOFF_SECONDS = 120.0
+        with patch.object(app, "fetch_json", return_value={"ac": []}) as fetch, patch.object(
+            app.time, "monotonic", return_value=110.0
+        ), patch.object(app.time, "sleep") as sleep:
+            self.assertEqual(
+                {"ac": []},
+                app.fetch_adsb_fi_json("https://opendata.adsb.fi/api/v2/hex/ABC123"),
+            )
+
+        sleep.assert_called_once_with(20.0)
+        fetch.assert_called_once()
+        self.assertEqual(0.0, app.ADSB_FI_BACKOFF_UNTIL)
+        self.assertEqual(60.0, app.ADSB_FI_BACKOFF_SECONDS)
+
+
 class AircraftTests(unittest.TestCase):
     def test_process_excludes_aircraft_and_vehicles_on_the_ground(self):
         config = {

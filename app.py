@@ -7,6 +7,8 @@ import re
 import sys
 import threading
 import time
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -34,6 +36,9 @@ PENDING = set()
 LOGO_ATTEMPTS = {}
 MOTION_HISTORY = {}
 ADSB_FI_LAST_REQUEST = 0.0
+ADSB_FI_BACKOFF_UNTIL = 0.0
+ADSB_FI_BACKOFF_SECONDS = 60.0
+ADSB_FI_MAX_BACKOFF_SECONDS = 900.0
 ADSB_FI_POSITION_MAX_AGE_SECONDS = 15
 POOL = ThreadPoolExecutor(max_workers=2)
 FAA_INDEX = Path(os.environ.get("AIRCRAFT_DISPLAY_FAA_INDEX", ROOT / "faa-aircraft.json"))
@@ -467,14 +472,54 @@ def hexdb_aircraft_info(hex_code):
     return info
 
 
+def adsb_fi_retry_after_seconds(error):
+    if error.headers is None:
+        return None
+    retry_after = error.headers.get("Retry-After")
+    if not retry_after:
+        return None
+    try:
+        return max(0.0, float(retry_after))
+    except ValueError:
+        try:
+            retry_at = parsedate_to_datetime(retry_after)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=timezone.utc)
+        return max(0.0, retry_at.timestamp() - time.time())
+
+
 def fetch_adsb_fi_json(url, timeout=5):
-    global ADSB_FI_LAST_REQUEST
+    global ADSB_FI_LAST_REQUEST, ADSB_FI_BACKOFF_UNTIL, ADSB_FI_BACKOFF_SECONDS
     with ADSB_FI_LOCK:
-        delay = 1.05 - (time.monotonic() - ADSB_FI_LAST_REQUEST)
+        now = time.monotonic()
+        delay = max(
+            1.05 - (now - ADSB_FI_LAST_REQUEST),
+            ADSB_FI_BACKOFF_UNTIL - now,
+        )
         if delay > 0:
             time.sleep(delay)
         try:
-            return fetch_json(url, timeout=timeout)
+            response = fetch_json(url, timeout=timeout)
+        except HTTPError as error:
+            if error.code == 429:
+                retry_delay = adsb_fi_retry_after_seconds(error)
+                if retry_delay is None:
+                    retry_delay = ADSB_FI_BACKOFF_SECONDS
+                    ADSB_FI_BACKOFF_SECONDS = min(
+                        ADSB_FI_BACKOFF_SECONDS * 2, ADSB_FI_MAX_BACKOFF_SECONDS
+                    )
+                ADSB_FI_BACKOFF_UNTIL = time.monotonic() + retry_delay
+                LOG.warning(
+                    "adsb.fi rate limited this client. Pausing requests for %.0f seconds",
+                    retry_delay,
+                )
+            raise
+        else:
+            ADSB_FI_BACKOFF_UNTIL = 0.0
+            ADSB_FI_BACKOFF_SECONDS = 60.0
+            return response
         finally:
             ADSB_FI_LAST_REQUEST = time.monotonic()
 

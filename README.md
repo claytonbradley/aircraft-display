@@ -191,6 +191,8 @@ The separate `/tracked` page follows up to three U.S. tail numbers independently
 
 Position results are attributed to adsb.fi on the page. The local aircraft display remains at `/`.
 
+All adsb.fi calls from the backend share a process-wide minimum interval of 1.05 seconds. If adsb.fi returns HTTP 429, the backend honors `Retry-After` when present. Otherwise, it pauses requests with exponential backoff from one minute up to fifteen minutes.
+
 ### Airline logos
 
 The project includes vetted standalone SVG symbols for several common carriers; see `static/logos/README.md` for the inventory, exclusions, sources, and trademark notice. Symbols use the airline ICAO code returned by ADSBDB, such as `DAL.svg` or `AAL.svg`.
