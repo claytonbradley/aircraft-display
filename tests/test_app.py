@@ -879,6 +879,25 @@ class LogoSelectionTests(unittest.TestCase):
 
 
 class TrackedAircraftTests(unittest.TestCase):
+    def test_historical_low_speed_position_is_labeled_as_nearby_airport(self):
+        with tempfile.TemporaryDirectory() as directory:
+            index_path = Path(directory) / "faa-aircraft.json"
+            history_path = Path(directory) / "tracked-aircraft.json"
+            index_path.write_text("{}", encoding="utf-8")
+            history_path.write_text(json.dumps({"N2HJ": {
+                "registration": "N2HJ", "latitude": 34.847, "longitude": -82.349,
+                "speed": 2, "reported_at": 1_797_460_680, "status": "Last reported",
+            }}), encoding="utf-8")
+            airport = {"name": "Greenville Downtown Airport", "ident": "GMU"}
+            with (patch.object(app, "FAA_INDEX", index_path),
+                  patch.object(app, "FAA_INDEX_CACHE", {"mtime_ns": None, "data": {}}),
+                  patch.object(app, "TRACKED_HISTORY_FILE", history_path),
+                  patch.object(app, "nearest_airport", return_value=airport)):
+                snapshot = app.tracked_aircraft_snapshot({"tracked_tail_numbers": ["N2HJ"]})
+        aircraft = snapshot["aircraft"][0]
+        self.assertEqual(aircraft["status"], "At airport")
+        self.assertEqual(aircraft["airport"]["name"], "Greenville Downtown Airport")
+
     def test_nearest_airport_matches_location_within_three_miles(self):
         with tempfile.TemporaryDirectory() as directory:
             airport_index = Path(directory) / "airports.json"

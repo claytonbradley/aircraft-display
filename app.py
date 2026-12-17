@@ -600,6 +600,7 @@ TRACKED_STATIONARY_SECONDS = 10 * 60
 TRACKED_STATIONARY_RADIUS_MILES = 0.1
 AIRPORT_MATCH_RADIUS_MILES = 3.0
 TRACKED_POSITION_FRESH_SECONDS = 120
+TRACKED_GROUND_SPEED_KNOTS = 5
 
 
 def load_airport_index():
@@ -641,6 +642,18 @@ def nearest_airport(latitude, longitude, maximum_distance_miles=AIRPORT_MATCH_RA
         "municipality": nearest.get("municipality"),
         "distance_miles": round(nearest_distance, 1),
     }
+
+
+def apply_low_speed_airport(position):
+    speed = position.get("speed")
+    if not isinstance(speed, (int, float)) or speed > TRACKED_GROUND_SPEED_KNOTS:
+        return False
+    airport = nearest_airport(position["latitude"], position["longitude"])
+    if not airport:
+        return False
+    position["airport"] = airport
+    position["status"] = "At airport"
+    return True
 
 
 def apply_stationary_airport(position, previous, sampled_at):
@@ -691,6 +704,8 @@ def apply_stationary_airport(position, previous, sampled_at):
         stationary_anchor_latitude=anchor_latitude,
         stationary_anchor_longitude=anchor_longitude,
     )
+    if apply_low_speed_airport(position):
+        return
     position_age = sampled_at - position["reported_at"]
     if (
         position_age <= TRACKED_POSITION_FRESH_SECONDS
@@ -736,6 +751,7 @@ def tracked_aircraft_snapshot(config=None):
         if card.get("latitude") is not None and card.get("longitude") is not None:
             if card.get("status") != "At airport":
                 card["status"] = "Last reported"
+            apply_low_speed_airport(card)
         else:
             card["status"] = "No position reported yet"
         match = by_registration.get(registration)
