@@ -794,7 +794,8 @@ def tracked_aircraft_snapshot(config=None):
             except (HTTPError, URLError, TimeoutError, ValueError, OSError, KeyError) as exc:
                 LOG.warning("Tracked aircraft lookup failed for %s: %s", registration, exc)
         if card.get("latitude") is not None and card.get("longitude") is not None:
-            card["status"] = "Last reported"
+            if card.get("status") != "At airport":
+                card["status"] = "Last reported"
         elif not match:
             card["status"] = "No FAA match"
         cards.append(card)

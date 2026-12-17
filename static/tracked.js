@@ -30,7 +30,10 @@ function renderCard(aircraft) {
     const details = [];
     if (typeof aircraft.altitude === 'number') details.push(`${Math.round(aircraft.altitude).toLocaleString()} ft`);
     if (typeof aircraft.speed === 'number') details.push(`${Math.round(aircraft.speed)} kt`);
-    if (aircraft.callsign) details.push(aircraft.callsign.trim());
+    const callsign = aircraft.callsign ? aircraft.callsign.trim() : '';
+    if (callsign && callsign.toUpperCase() !== String(aircraft.registration || '').trim().toUpperCase()) {
+      details.push(callsign);
+    }
     addText(card, 'div', 'tracked-details', details.join(' · '));
     const map = document.createElement('a');
     map.href = `https://www.openstreetmap.org/?mlat=${encodeURIComponent(aircraft.latitude)}&mlon=${encodeURIComponent(aircraft.longitude)}#map=8/${encodeURIComponent(aircraft.latitude)}/${encodeURIComponent(aircraft.longitude)}`;

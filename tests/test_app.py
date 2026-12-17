@@ -1061,6 +1061,10 @@ class StaticDisplayTests(unittest.TestCase):
                 content = (app.ROOT / "static" / name).read_text(encoding="utf-8")
                 self.assertNotIn("aircraft-display", content.lower())
 
+    def test_tracked_page_omits_callsign_when_it_repeats_registration(self):
+        script = (app.ROOT / "static" / "tracked.js").read_text(encoding="utf-8")
+        self.assertIn("callsign.toUpperCase() !== String(aircraft.registration || '').trim().toUpperCase()", script)
+
     def test_motion_wording_avoids_departure_implication(self):
         content = (app.ROOT / "static" / "app.js").read_text(encoding="utf-8")
         self.assertIn("MOVING AWAY", content)
