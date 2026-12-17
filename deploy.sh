@@ -72,7 +72,7 @@ done
 [[ "$UPGRADE_SYSTEM" == false || "$SKIP_PACKAGES" == false ]] || \
     die "--upgrade-system cannot be combined with --skip-packages"
 
-for required in app.py update_faa_registry.py resource-monitor.sh availability_monitor.py render_watchdog.py hide-cursor.py config.json static systemd/aircraft-display.service systemd/aircraft-display-hide-cursor@.service systemd/aircraft-display-resource-monitor.service systemd/aircraft-display-resource-monitor.timer systemd/aircraft-display-availability-monitor.service systemd/aircraft-display-availability-monitor.timer systemd/aircraft-display-watchdog.conf systemd/aircraft-display-journald.conf systemd/faa-registry-update.service systemd/faa-registry-update.timer systemd/openbox-autostart tests; do
+for required in app.py update_faa_registry.py update_airport_index.py resource-monitor.sh availability_monitor.py render_watchdog.py hide-cursor.py config.json static systemd/aircraft-display.service systemd/aircraft-display-hide-cursor@.service systemd/aircraft-display-resource-monitor.service systemd/aircraft-display-resource-monitor.timer systemd/aircraft-display-availability-monitor.service systemd/aircraft-display-availability-monitor.timer systemd/aircraft-display-watchdog.conf systemd/aircraft-display-journald.conf systemd/faa-registry-update.service systemd/faa-registry-update.timer systemd/openbox-autostart tests; do
     [[ -e "$SCRIPT_DIR/$required" ]] || die "missing project file: $required"
 done
 cd "$SCRIPT_DIR"
@@ -136,6 +136,7 @@ install -d -o "$APP_USER" -g "$APP_GROUP" -m 0755 /var/cache/aircraft-display
 chown -R "$APP_USER:$APP_GROUP" /var/cache/aircraft-display
 install -o root -g root -m 0644 "$SCRIPT_DIR/app.py" "$INSTALL_DIR/app.py"
 install -o root -g root -m 0755 "$SCRIPT_DIR/update_faa_registry.py" "$INSTALL_DIR/update_faa_registry.py"
+install -o root -g root -m 0755 "$SCRIPT_DIR/update_airport_index.py" "$INSTALL_DIR/update_airport_index.py"
 install -o root -g root -m 0755 "$SCRIPT_DIR/resource-monitor.sh" /usr/local/sbin/aircraft-display-resource-monitor
 install -o root -g root -m 0755 "$SCRIPT_DIR/availability_monitor.py" /usr/local/sbin/aircraft-display-availability-monitor
 install -o root -g root -m 0644 "$SCRIPT_DIR/render_watchdog.py" /usr/local/sbin/render_watchdog.py
@@ -300,6 +301,12 @@ if ! runuser -u "$APP_USER" -- /usr/bin/python3 "$INSTALL_DIR/update_faa_registr
     warn "FAA aircraft index update failed; deployment will continue using the other enrichment sources. The nightly timer will retry."
 fi
 
+status "Checking and, when needed, updating the airport index"
+if ! runuser -u "$APP_USER" -- /usr/bin/python3 "$INSTALL_DIR/update_airport_index.py" \
+    --output /var/cache/aircraft-display/airports.json; then
+    warn "Airport index update failed; deployment will continue without airport name matching."
+fi
+
 status "Enabling the nightly FAA update timer"
 systemctl enable --now faa-registry-update.timer
 systemctl reset-failed faa-registry-update.service 2>/dev/null || true
@@ -323,8 +330,7 @@ systemctl enable "$SERVICE_NAME"
 systemctl restart "$SERVICE_NAME"
 systemctl enable --force lightdm.service
 systemctl set-default graphical.target
-systemctl enable "aircraft-display-hide-cursor@$KIOSK_USER.service"
-systemctl restart "aircraft-display-hide-cursor@$KIOSK_USER.service"
+systemctl disable --now "aircraft-display-hide-cursor@$KIOSK_USER.service" 2>/dev/null || true
 
 LIGHTDM_UNIT="$(systemctl show lightdm.service --property=FragmentPath --value)"
 DISPLAY_MANAGER_UNIT="$(readlink -f /etc/systemd/system/display-manager.service || true)"
@@ -332,11 +338,6 @@ DISPLAY_MANAGER_UNIT="$(readlink -f /etc/systemd/system/display-manager.service 
     die "LightDM was not selected as the default display manager"
 grep -Fqx "autologin-user=$KIOSK_USER" /etc/lightdm/lightdm.conf.d/50-local-air-traffic.conf || \
     die "LightDM autologin configuration was not applied"
-systemctl is-active --quiet "aircraft-display-hide-cursor@$KIOSK_USER.service" || {
-    journalctl -u "aircraft-display-hide-cursor@$KIOSK_USER.service" -n 30 --no-pager >&2
-    die "permanent cursor suppression service did not start"
-}
-
 systemctl is-active --quiet "$SERVICE_NAME" || {
     journalctl -u "$SERVICE_NAME" -n 30 --no-pager >&2
     die "$SERVICE_NAME did not start"

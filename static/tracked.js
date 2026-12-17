@@ -16,8 +16,13 @@ function renderCard(aircraft) {
   addText(card, 'div', 'tracked-tail', aircraft.registration);
   addText(card, 'div', 'tracked-model', aircraft.aircraft || 'Aircraft type unavailable');
   addText(card, 'div', 'tracked-state', aircraft.status);
-  if (aircraft.status === 'Last reported') {
-    addText(card, 'div', 'tracked-coordinates', `${Number(aircraft.latitude).toFixed(3)}°, ${Number(aircraft.longitude).toFixed(3)}°`);
+  if (aircraft.status === 'Last reported' || aircraft.status === 'At airport') {
+    if (aircraft.airport) {
+      const airportCode = aircraft.airport.ident ? ` (${aircraft.airport.ident})` : '';
+      addText(card, 'div', 'tracked-airport', `${aircraft.airport.name}${airportCode}`);
+    } else {
+      addText(card, 'div', 'tracked-coordinates', `${Number(aircraft.latitude).toFixed(3)}°, ${Number(aircraft.longitude).toFixed(3)}°`);
+    }
     const reportedAt = aircraft.reported_at
       ? new Date(aircraft.reported_at * 1000).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})
       : 'Time unavailable';

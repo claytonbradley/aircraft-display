@@ -28,10 +28,12 @@ STATE = {"aircraft": [], "receiver_ok": False, "updated": None, "error": None}
 TRACKED_STATE = {"aircraft": [], "updated": None, "error": None}
 TRACKED_HISTORY_LOCK = threading.Lock()
 TRACKED_HISTORY_FILE = Path(os.environ.get("AIRCRAFT_DISPLAY_TRACKED_HISTORY", LOGO_CACHE.parent / "tracked-aircraft.json"))
+AIRPORT_INDEX_FILE = Path(os.environ.get("AIRCRAFT_DISPLAY_AIRPORT_INDEX", LOGO_CACHE.parent / "airports.json"))
 CACHE = {}
 SKYAWARE_DB_CACHE = {}
 HEXDB_CACHE = {}
 FAA_INDEX_CACHE = {"mtime_ns": None, "data": {}}
+AIRPORT_INDEX_CACHE = {"mtime_ns": None, "data": []}
 PENDING = set()
 LOGO_ATTEMPTS = {}
 MOTION_HISTORY = {}
@@ -594,6 +596,112 @@ def faa_aircraft_info(hex_code):
     }
 
 
+TRACKED_STATIONARY_SECONDS = 10 * 60
+TRACKED_STATIONARY_RADIUS_MILES = 0.1
+AIRPORT_MATCH_RADIUS_MILES = 3.0
+TRACKED_POSITION_FRESH_SECONDS = 120
+
+
+def load_airport_index():
+    try:
+        mtime_ns = AIRPORT_INDEX_FILE.stat().st_mtime_ns
+    except OSError:
+        return []
+    with LOCK:
+        if AIRPORT_INDEX_CACHE["mtime_ns"] != mtime_ns:
+            try:
+                airports = json.loads(AIRPORT_INDEX_FILE.read_text(encoding="utf-8"))
+            except (OSError, ValueError, json.JSONDecodeError):
+                airports = []
+            if not isinstance(airports, list):
+                airports = []
+            AIRPORT_INDEX_CACHE.update(mtime_ns=mtime_ns, data=airports)
+        return AIRPORT_INDEX_CACHE["data"]
+
+
+def nearest_airport(latitude, longitude, maximum_distance_miles=AIRPORT_MATCH_RADIUS_MILES):
+    nearest = None
+    nearest_distance = maximum_distance_miles
+    for airport in load_airport_index():
+        if not isinstance(airport, dict):
+            continue
+        airport_latitude = airport.get("latitude")
+        airport_longitude = airport.get("longitude")
+        if not isinstance(airport_latitude, (int, float)) or not isinstance(airport_longitude, (int, float)):
+            continue
+        distance = distance_miles(latitude, longitude, airport_latitude, airport_longitude)
+        if distance <= nearest_distance:
+            nearest = airport
+            nearest_distance = distance
+    if nearest is None:
+        return None
+    return {
+        "name": nearest.get("name"),
+        "ident": nearest.get("iata") or nearest.get("icao") or nearest.get("ident"),
+        "municipality": nearest.get("municipality"),
+        "distance_miles": round(nearest_distance, 1),
+    }
+
+
+def apply_stationary_airport(position, previous, sampled_at):
+    previous = previous if isinstance(previous, dict) else {}
+    previous_sampled_at = previous.get("sampled_at")
+    previous_reported_at = previous.get("reported_at")
+    previous_anchor_latitude = previous.get("stationary_anchor_latitude")
+    previous_anchor_longitude = previous.get("stationary_anchor_longitude")
+    has_previous_anchor = all(
+        isinstance(value, (int, float))
+        for value in (previous_anchor_latitude, previous_anchor_longitude)
+    )
+    sample_gap = (
+        sampled_at - previous_sampled_at
+        if isinstance(previous_sampled_at, (int, float))
+        else None
+    )
+    report_is_current = (
+        isinstance(previous_reported_at, (int, float))
+        and position["reported_at"] >= previous_reported_at
+        and (position["reported_at"] - previous_reported_at) <= TRACKED_POSITION_FRESH_SECONDS
+    )
+    position_is_stable = has_previous_anchor and distance_miles(
+        previous_anchor_latitude,
+        previous_anchor_longitude,
+        position["latitude"],
+        position["longitude"],
+    ) <= TRACKED_STATIONARY_RADIUS_MILES
+    sample_interval_is_stable = sample_gap is not None and 0 < sample_gap <= TRACKED_POSITION_FRESH_SECONDS
+    stationary_since = previous.get("stationary_since")
+
+    if (
+        isinstance(stationary_since, (int, float))
+        and position_is_stable
+        and sample_interval_is_stable
+        and report_is_current
+    ):
+        anchor_latitude = previous_anchor_latitude
+        anchor_longitude = previous_anchor_longitude
+    else:
+        stationary_since = sampled_at
+        anchor_latitude = position["latitude"]
+        anchor_longitude = position["longitude"]
+
+    position.update(
+        sampled_at=sampled_at,
+        stationary_since=stationary_since,
+        stationary_anchor_latitude=anchor_latitude,
+        stationary_anchor_longitude=anchor_longitude,
+    )
+    position_age = sampled_at - position["reported_at"]
+    if (
+        position_age <= TRACKED_POSITION_FRESH_SECONDS
+        and sampled_at - stationary_since >= TRACKED_STATIONARY_SECONDS
+    ):
+        airport = nearest_airport(position["latitude"], position["longitude"])
+        if airport:
+            position["airport"] = airport
+            position["status"] = "At airport"
+
+
 def tracked_aircraft_snapshot(config=None):
     """Refresh tracked registrations while retaining their last reported positions."""
     config = CONFIG if config is None else config
@@ -626,7 +734,8 @@ def tracked_aircraft_snapshot(config=None):
         previous = history.get(registration)
         card = dict(previous) if isinstance(previous, dict) else {"registration": registration}
         if card.get("latitude") is not None and card.get("longitude") is not None:
-            card["status"] = "Last reported"
+            if card.get("status") != "At airport":
+                card["status"] = "Last reported"
         else:
             card["status"] = "No position reported yet"
         match = by_registration.get(registration)
@@ -660,6 +769,7 @@ def tracked_aircraft_snapshot(config=None):
                         "track": record.get("track"), "callsign": record.get("flight"),
                         "reported_at": reported_at, "status": "Last reported",
                     }
+                    apply_stationary_airport(new_position, previous, int(time.time()))
                     old_reported_at = previous.get("reported_at", 0) if isinstance(previous, dict) else 0
                     if reported_at >= old_reported_at:
                         history[registration] = new_position
@@ -1237,7 +1347,7 @@ class Handler(BaseHTTPRequestHandler):
                 if file.is_file():
                     kind = "image/svg+xml" if extension == "svg" else "image/png"
                     return self.send_bytes(file.read_bytes(), kind, "public, max-age=86400")
-        if path in ("/index.html", "/tracked.html", "/style.css", "/motion.css", "/app.js", "/tracked.js"):
+        if path in ("/index.html", "/tracked.html", "/style.css", "/tracked.css", "/motion.css", "/app.js", "/tracked.js"):
             file = ROOT / "static" / path.lstrip("/")
             kind = {".html": "text/html", ".css": "text/css", ".js": "text/javascript"}[file.suffix]
             cache = "no-store" if path == "/index.html" else "no-cache"

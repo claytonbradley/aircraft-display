@@ -41,13 +41,15 @@ The production configuration currently uses:
 
 `config.json` is installation-specific and must not be replaced by `config.example.json` during an update. The backend never changes the PiAware receiver.
 
+The `/tracked` page retains the last reported position for each configured tail number. After ten minutes of fresh reports within about 0.1 miles, it labels the aircraft as at the nearest listed airport within three miles. Airport coordinates come from the public-domain OurAirports dataset. This is an inference from ADS-B position stability and airport proximity, not a confirmed parking or gate location.
+
 ## Runtime services
 
 The following units are enabled and active in production:
 
 - `aircraft-display.service`: Python backend and HTTP server.
 - `lightdm.service`: local graphical login and Openbox kiosk session.
-- `aircraft-display-hide-cursor@pi.service`: persistent XFixes cursor suppression.
+- Cursor hiding is scoped to the main display page; `/tracked` keeps the mouse available.
 - `aircraft-display-resource-monitor.timer`: five-minute memory-growth sampling.
 - `aircraft-display-availability-monitor.timer`: one-minute HTTP and network recovery checks.
 - `faa-registry-update.timer`: nightly FAA aircraft-index refresh.
@@ -141,7 +143,6 @@ Service checks:
 systemctl is-active \
   aircraft-display.service \
   lightdm.service \
-  aircraft-display-hide-cursor@pi.service \
   aircraft-display-resource-monitor.timer \
   aircraft-display-availability-monitor.timer \
   faa-registry-update.timer \
@@ -153,7 +154,6 @@ Relevant logs:
 ```sh
 sudo journalctl -u aircraft-display.service -n 100 --no-pager
 sudo journalctl -u lightdm.service -n 100 --no-pager
-sudo journalctl -u aircraft-display-hide-cursor@pi.service -n 100 --no-pager
 sudo journalctl -p warning..alert --since "24 hours ago" --no-pager
 ```
 
@@ -228,7 +228,7 @@ Prepare a valid local `config.json`, then run:
 sudo bash deploy.sh --kiosk-user YOUR_DESKTOP_USERNAME
 ```
 
-The installer creates the `aircraft-display` service account, installs the backend and recovery services, configures LightDM/Openbox autologin, installs persistent cursor suppression, enables the FAA and monitoring timers, configures journal retention, runs the tests, and verifies the page and API. Use `--skip-packages` only for subsequent deployments after all required packages are installed.
+The installer creates the `aircraft-display` service account, installs the backend and recovery services, configures LightDM/Openbox autologin, updates the FAA and airport indexes, enables the monitoring timers, configures journal retention, runs the tests, and verifies the page and API. Use `--skip-packages` only for subsequent deployments after all required packages are installed.
 
 For a new host that also needs Wi-Fi and repository setup:
 

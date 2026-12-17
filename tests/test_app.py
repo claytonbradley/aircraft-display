@@ -879,6 +879,33 @@ class LogoSelectionTests(unittest.TestCase):
 
 
 class TrackedAircraftTests(unittest.TestCase):
+    def test_nearest_airport_matches_location_within_three_miles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            airport_index = Path(directory) / "airports.json"
+            airport_index.write_text(json.dumps([{
+                "name": "Example Municipal Airport", "ident": "KABC", "iata": "ABC",
+                "latitude": 35.5, "longitude": -82.3,
+            }]), encoding="utf-8")
+            with (patch.object(app, "AIRPORT_INDEX_FILE", airport_index),
+                  patch.object(app, "AIRPORT_INDEX_CACHE", {"mtime_ns": None, "data": []})):
+                match = app.nearest_airport(35.5, -82.3)
+                outside_range = app.nearest_airport(36.0, -82.3)
+        self.assertEqual(match["name"], "Example Municipal Airport")
+        self.assertEqual(match["ident"], "ABC")
+        self.assertIsNone(outside_range)
+
+    def test_ten_minutes_of_fresh_stationary_reports_becomes_airport(self):
+        position = {"latitude": 35.5, "longitude": -82.3, "reported_at": 1_000}
+        previous = None
+        with patch.object(app, "nearest_airport", return_value={"name": "Example Airport", "ident": "ABC"}):
+            for sample_number in range(11):
+                sampled_at = 1_000 + sample_number * 60
+                position = {"latitude": 35.5, "longitude": -82.3, "reported_at": sampled_at}
+                app.apply_stationary_airport(position, previous, sampled_at)
+                previous = dict(position)
+        self.assertEqual(position["status"], "At airport")
+        self.assertEqual(position["airport"]["name"], "Example Airport")
+
     def test_registration_resolves_and_position_is_returned(self):
         with tempfile.TemporaryDirectory() as directory:
             index_path = Path(directory) / "faa-aircraft.json"
@@ -979,7 +1006,10 @@ class LogoServingTests(unittest.TestCase):
 class StaticDisplayTests(unittest.TestCase):
     def test_kiosk_hides_mouse_cursor(self):
         style = (app.ROOT / "static" / "style.css").read_text(encoding="utf-8")
-        self.assertIn("html,body,body *{cursor:none!important}", style)
+        self.assertIn("body:not(.tracked-page),body:not(.tracked-page) *{cursor:none!important}", style)
+        tracked_style = (app.ROOT / "static" / "tracked.css").read_text(encoding="utf-8")
+        self.assertIn(".tracked-page,.tracked-page *{cursor:auto!important}", tracked_style)
+        self.assertIn(".tracked-page a{cursor:pointer!important}", tracked_style)
 
     def test_adsb_fi_attribution_is_bottom_left_and_half_muted_text_size(self):
         page = (app.ROOT / "static" / "index.html").read_text(encoding="utf-8")
@@ -1007,7 +1037,7 @@ class StaticDisplayTests(unittest.TestCase):
         )
 
     def test_client_uses_neutral_display_copy(self):
-        for name in ("index.html", "tracked.html", "app.js", "tracked.js", "style.css"):
+        for name in ("index.html", "tracked.html", "app.js", "tracked.js", "style.css", "tracked.css"):
             with self.subTest(file=name):
                 content = (app.ROOT / "static" / name).read_text(encoding="utf-8")
                 self.assertNotIn("aircraft-display", content.lower())
@@ -1160,8 +1190,8 @@ class StaticDisplayTests(unittest.TestCase):
         self.assertIn("'START_UNCLUTTER=\"false\"'", deploy)
         self.assertIn("systemd-managed XFixes client", deploy)
         self.assertIn("^(/usr/bin/)?unclutter([[:space:]]|$)", deploy)
-        self.assertIn('systemctl enable "aircraft-display-hide-cursor@$KIOSK_USER.service"', deploy)
-        self.assertIn('systemctl restart "aircraft-display-hide-cursor@$KIOSK_USER.service"', deploy)
+        self.assertIn('systemctl disable --now "aircraft-display-hide-cursor@$KIOSK_USER.service"', deploy)
+        self.assertNotIn('systemctl enable "aircraft-display-hide-cursor@$KIOSK_USER.service"', deploy)
         self.assertIn("autologin-user=$KIOSK_USER", deploy)
         self.assertIn("autologin-session=openbox", deploy)
         self.assertIn("user-session=openbox", deploy)
@@ -1183,6 +1213,8 @@ class StaticDisplayTests(unittest.TestCase):
         self.assertIn('status "Checking and, when needed, updating the FAA aircraft index"', deploy)
         self.assertIn('runuser -u "$APP_USER" -- /usr/bin/python3', deploy)
         self.assertIn("deployment will continue using the other enrichment sources", deploy)
+        self.assertIn("update_airport_index.py", deploy)
+        self.assertIn("deployment will continue without airport name matching", deploy)
         self.assertIn('status "Verifying the display page and aircraft API"', deploy)
 
     def test_resource_monitor_checks_for_sustained_growth_without_rebooting(self):
