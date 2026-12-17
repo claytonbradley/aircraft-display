@@ -782,7 +782,7 @@ def tracked_aircraft_snapshot(config=None):
                     reported_at = int(feed_time - max(0, position_age)) if isinstance(position_age, (int, float)) else int(feed_time)
                     new_position = {
                         "registration": registration, "hex": hex_code.upper(),
-                        "aircraft": details.get("model") or details.get("manufacturer"),
+                        "aircraft": aircraft_name or details.get("model") or details.get("manufacturer"),
                         "latitude": record["lat"], "longitude": record["lon"],
                         "altitude": record.get("alt_baro"), "speed": record.get("gs"),
                         "track": record.get("track"), "callsign": record.get("flight"),
