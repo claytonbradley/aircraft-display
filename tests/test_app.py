@@ -879,6 +879,24 @@ class LogoSelectionTests(unittest.TestCase):
 
 
 class TrackedAircraftTests(unittest.TestCase):
+    def test_aircraft_label_includes_make_and_model(self):
+        with tempfile.TemporaryDirectory() as directory:
+            index_path = Path(directory) / "faa-aircraft.json"
+            history_path = Path(directory) / "tracked-aircraft.json"
+            index_path.write_text(json.dumps({"a3a25c": {
+                "registration": "N333QK", "manufacturer": "CIRRUS DESIGN CORP", "model": "SR22",
+            }}), encoding="utf-8")
+            response = {"now": int(time.time() * 1000), "ac": [{
+                "r": "N333QK", "lat": 35.5, "lon": -82.3, "gs": 142,
+                "seen": 5, "seen_pos": 5,
+            }]}
+            with (patch.object(app, "FAA_INDEX", index_path),
+                  patch.object(app, "FAA_INDEX_CACHE", {"mtime_ns": None, "data": {}}),
+                  patch.object(app, "TRACKED_HISTORY_FILE", history_path),
+                  patch.object(app, "fetch_adsb_fi_json", return_value=response)):
+                snapshot = app.tracked_aircraft_snapshot({"tracked_tail_numbers": ["N333QK"]})
+        self.assertEqual(snapshot["aircraft"][0]["aircraft"], "Cirrus SR22")
+
     def test_historical_low_speed_position_is_labeled_as_nearby_airport(self):
         with tempfile.TemporaryDirectory() as directory:
             index_path = Path(directory) / "faa-aircraft.json"

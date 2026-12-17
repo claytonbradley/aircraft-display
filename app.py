@@ -757,7 +757,10 @@ def tracked_aircraft_snapshot(config=None):
         match = by_registration.get(registration)
         if match:
             hex_code, details = match
-            card.update({"hex": hex_code.upper(), "aircraft": details.get("model") or details.get("manufacturer")})
+            aircraft_name = aircraft_display_name(
+                details.get("manufacturer"), details.get("model"), details.get("type")
+            )
+            card.update({"hex": hex_code.upper(), "aircraft": aircraft_name or details.get("model") or details.get("manufacturer")})
             try:
                 response = fetch_adsb_fi_json(f"https://opendata.adsb.fi/api/v2/hex/{hex_code}")
                 entries = response.get("ac", []) if isinstance(response, dict) else []
