@@ -820,7 +820,7 @@ def poll_tracked_aircraft():
         except (OSError, ValueError, KeyError) as exc:
             with LOCK:
                 TRACKED_STATE.update(error=str(exc))
-        time.sleep(max(15, float(CONFIG.get("tracked_poll_seconds", 60))))
+        time.sleep(max(15, float(CONFIG.get("tracked_poll_seconds", 300))))
 
 
 

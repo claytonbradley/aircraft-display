@@ -187,7 +187,7 @@ Aircraft descriptions prefer ADSBDB manufacturer/model data. When enrichment is 
 
 ### Tracked aircraft
 
-The separate `/tracked` page follows up to three U.S. tail numbers independently of the local receiver's range. Set `tracked_tail_numbers` to the registrations you want to follow in `config.json`; leave unused entries empty. The backend resolves each tail number through its FAA aircraft index, then checks adsb.fi once per `tracked_poll_seconds` (60 seconds by default). It saves the newest position and its reported time to `tracked-aircraft.json` beside the logo cache, so the page can keep showing the last known coordinates after the feed stops reporting the aircraft or Aircraft Display restarts. The page refreshes its display every ten seconds. Non-U.S. registrations are not resolved by the FAA index.
+The separate `/tracked` page follows up to three U.S. tail numbers independently of the local receiver's range. Set `tracked_tail_numbers` to the registrations you want to follow in `config.json`; leave unused entries empty. The backend resolves each tail number through its FAA aircraft index, then checks adsb.fi once per `tracked_poll_seconds` (300 seconds by default). It saves the newest position and its reported time to `tracked-aircraft.json` beside the logo cache, so the page can keep showing the last known coordinates after the feed stops reporting the aircraft or Aircraft Display restarts. The page refreshes its display every ten seconds. Non-U.S. registrations are not resolved by the FAA index.
 
 Position results are attributed to adsb.fi on the page. The local aircraft display remains at `/`.
 

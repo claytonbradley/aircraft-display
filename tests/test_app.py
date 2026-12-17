@@ -1087,6 +1087,11 @@ class StaticDisplayTests(unittest.TestCase):
         script = (app.ROOT / "static" / "tracked.js").read_text(encoding="utf-8")
         self.assertIn("aircraft.status !== 'At airport' && typeof aircraft.speed === 'number'", script)
 
+    def test_tracked_aircraft_poll_defaults_to_five_minutes(self):
+        example_config = json.loads((app.ROOT / "config.example.json").read_text(encoding="utf-8"))
+        self.assertEqual(example_config["tracked_poll_seconds"], 300)
+        self.assertIn('CONFIG.get("tracked_poll_seconds", 300)', (app.ROOT / "app.py").read_text(encoding="utf-8"))
+
     def test_motion_wording_avoids_departure_implication(self):
         content = (app.ROOT / "static" / "app.js").read_text(encoding="utf-8")
         self.assertIn("MOVING AWAY", content)

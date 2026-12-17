@@ -17,6 +17,6 @@
   "adsb_fi_radius_nm": 25,
   "use_faa_registry": true,
   "tracked_tail_numbers": ["", "", ""],
-  "tracked_poll_seconds": 60,
+  "tracked_poll_seconds": 300,
   "auto_download_logos": true
 }
