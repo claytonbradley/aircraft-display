@@ -1065,6 +1065,10 @@ class StaticDisplayTests(unittest.TestCase):
         script = (app.ROOT / "static" / "tracked.js").read_text(encoding="utf-8")
         self.assertIn("callsign.toUpperCase() !== String(aircraft.registration || '').trim().toUpperCase()", script)
 
+    def test_tracked_page_hides_speed_at_airport(self):
+        script = (app.ROOT / "static" / "tracked.js").read_text(encoding="utf-8")
+        self.assertIn("aircraft.status !== 'At airport' && typeof aircraft.speed === 'number'", script)
+
     def test_motion_wording_avoids_departure_implication(self):
         content = (app.ROOT / "static" / "app.js").read_text(encoding="utf-8")
         self.assertIn("MOVING AWAY", content)

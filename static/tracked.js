@@ -29,7 +29,9 @@ function renderCard(aircraft) {
     addText(card, 'div', 'tracked-reported-at', `Reported ${reportedAt}`);
     const details = [];
     if (typeof aircraft.altitude === 'number') details.push(`${Math.round(aircraft.altitude).toLocaleString()} ft`);
-    if (typeof aircraft.speed === 'number') details.push(`${Math.round(aircraft.speed)} kt`);
+    if (aircraft.status !== 'At airport' && typeof aircraft.speed === 'number') {
+      details.push(`${Math.round(aircraft.speed)} kt`);
+    }
     const callsign = aircraft.callsign ? aircraft.callsign.trim() : '';
     if (callsign && callsign.toUpperCase() !== String(aircraft.registration || '').trim().toUpperCase()) {
       details.push(callsign);
